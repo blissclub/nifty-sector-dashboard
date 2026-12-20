@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nifty Sector Returns Dashboard</title>
+<meta name="claude:search" content="Interactive dashboard of calendar-year price returns for Nifty sectoral indices in India, compared with the Nifty 50. Includes a year-by-year heatmap, growth and scorecard charts, a sector detail panel and a historical outlook simulation with a backtest. Also known as a sector rotation or sector performance heatmap.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Nifty Sector Returns</h1>
+    <div class="sub" id="subtitle">Calendar-year price returns of Nifty sectoral indices, with a historical outlook simulation</div>
+  </div>
+  <div class="row">
+    <button class="iconbtn" id="themeBtn" data-tip="Switch between light and dark colours.">Dark mode</button>
+  </div>
+</header>
+
+<section class="controls" aria-label="Filters">
+  <div class="ctrl">
+    <label for="fromYear">From year <i class="tip" data-term="range">i</i></label>
+    <select id="fromYear"></select>
+  </div>
+  <div class="ctrl">
+    <label for="toYear">To year</label>
+    <select id="toYear"></select>
+  </div>
+  <div class="ctrl pop" id="secPop">
+    <label>Sectors <i class="tip" data-term="sectors">i</i></label>
+    <button class="iconbtn" id="secBtn">All sectors</button>
+    <div class="pop-panel" id="secPanel">
+      <div class="row">
+        <button class="chip" data-preset="all">All</button>
+        <button class="chip" data-preset="long" data-tip="Indices with data starting in 2005, so every year from 2010 can be compared.">Full history only</button>
+        <button class="chip" data-preset="none">None</button>
+      </div>
+      <input type="text" id="secSearch" placeholder="Search sectors" style="width:100%;margin-bottom:6px">
+      <div id="secList"></div>
+    </div>
+  </div>
+  <div class="ctrl">
+    <label>Benchmark <i class="tip" data-term="benchmark">i</i></label>
+    <div class="seg" id="benchSeg"><button data-v="1" class="on">Show Nifty 50</button><button data-v="0">Hide</button></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="ctrl">
+    <label>&nbsp;</label>
+    <button class="iconbtn" id="resetBtn" data-tip="Reset every filter and setting to its default.">Reset</button>
+  </div>
+</section>
+
+<nav class="tabs" role="tablist">
+  <button data-tab="heatmap" class="on">Year-by-year heatmap</button>
+  <button data-tab="compare">Compare sectors</button>
+  <button data-tab="future">Future outlook (<span class="fYear">next year</span>)</button>
+  <button data-tab="outlook">Outlook backtest</button>
+  <button data-tab="data">Data &amp; method</button>
+</nav>
+
+<main>
+  <div id="dataBanner" class="banner hidden"></div>
+
+  <!-- HEATMAP -->
+  <section id="tab-heatmap">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <h2>Which sectors did well or badly each year</h2>
+          <p class="lead" style="margin:0">Each cell is one calendar year (Jan to Dec). Hover for details, click to open the sector.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="ctrl">
+          <label>Show <i class="tip" data-term="show">i</i></label>
+          <div class="seg" id="modeSeg">
+            <button data-v="ret" class="on">Return %</button>
+            <button data-v="exc">vs Nifty 50</button>
+            <button data-v="rank">Rank</button>
+          </div>
+        </div>
+        <div class="ctrl">
+          <label for="sortSel">Sort by</label>
+          <select id="sortSel">
+            <option value="cagr">Avg yearly growth (CAGR), high to low</option>
+            <option value="last">Latest year, high to low</option>
+            <option value="vol">Volatility, low to high</option>
+            <option value="hit">Hit rate, high to low</option>
+            <option value="name">Name, A to Z</option>
+          </select>
+        </div>
+      </div>
+      <div class="legend" id="hmLegend" style="margin-bottom:10px"></div>
+      <div class="hm-wrap"><table class="hm" id="hm"></table></div>
+      <p class="small muted" style="margin:8px 0 0">YTD = year to date (year not finished). Hatched cell = no data for that year. Figures are price returns and exclude dividends.</p>
+    </div>
+  </section>
+
+  <!-- COMPARE -->
+  <section id="tab-compare" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <div>
+          <h2>How ₹100 would have grown <i class="tip" data-term="growth">i</i></h2>
+          <p class="lead" style="margin:0">Pick sectors below to draw them. Hover the chart for exact values.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="ctrl">
+          <label>Scale <i class="tip" data-term="log">i</i></label>
+          <div class="seg" id="scaleSeg"><button data-v="linear" class="on">Normal</button><button data-v="log">Log</button></div>
+        </div>
+      </div>
+      <div class="chips" id="lineChips" style="margin-bottom:10px"></div>
+      <div class="chart-box"><canvas id="growthChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <div>
+          <h2>Sector scorecard</h2>
+          <p class="lead" style="margin:0">For the years selected above. Click a row or bar to open the sector.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="ctrl" id="metricCtrl">
+          <label for="metricSel">Bar chart metric</label>
+          <select id="metricSel">
+            <option value="cagr">Avg yearly growth (CAGR)</option>
+            <option value="vol">Volatility</option>
+            <option value="mdd">Max drawdown</option>
+            <option value="hit">Hit rate vs Nifty 50</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label>View</label>
+          <div class="seg" id="viewSeg"><button data-v="chart" class="on">Chart</button><button data-v="table">Table</button></div>
+        </div>
+      </div>
+      <div id="barWrap" class="chart-box" style="height:560px"><canvas id="barChart"></canvas></div>
+      <div id="statWrap" class="hidden" style="overflow:auto"><table class="t" id="statTable"></table></div>
+    </div>
+  </section>
+
+  <!-- FUTURE -->
+  <section id="tab-future" class="hidden">
+    <div class="banner"><b>Not investment advice.</b> This ranks sectors for <span class="fYear"></span> using price trends only. No method here has predicted sector returns reliably in the past (see the confidence score). Use it as a starting list for your own research, not as a buy list.</div>
+    <div class="card">
+      <div class="row">
+        <div>
+          <h2>Which sectors look strongest going into <span class="fYear"></span>?</h2>
+          <p class="lead" style="margin:0">Five price signals are scored for every sector and combined. <span id="fAsOf"></span> Click any sector for the full breakdown.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="ctrl">
+          <label>Weighting <i class="tip" data-term="fmode">i</i></label>
+          <div class="seg" id="fmodeSeg"><button data-v="evidence">Evidence-weighted</button><button data-v="equal">Equal</button></div>
+        </div>
+      </div>
+      <div class="kpis" id="fKpis" style="margin-top:12px"></div>
+      <div class="fcols" id="fCols"></div>
+      <p class="small muted" id="fSkipped"></p>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Which signals have actually worked? <i class="tip" data-term="track">i</i></h2>
+        <p class="lead">Average rank match with the next year's sector returns, all past years. Bars right of the line helped; left pointed the wrong way.</p>
+        <div class="trk trk-head small muted"><span>Signal</span><span>−0.3 &nbsp; 0 &nbsp; +0.3</span><span>Avg</span><span>Helped</span><span>Weight</span></div>
+        <div id="fTrack"></div>
+      </div>
+      <div class="card">
+        <h2>Do this year's winners keep winning? <i class="tip" data-term="repeat">i</i></h2>
+        <p class="lead" id="fRepeatSum"></p>
+        <div style="overflow:auto;max-height:340px"><table class="t" id="fRepeat"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OUTLOOK -->
+  <section id="tab-outlook" class="hidden">
+    <div class="banner"><b>Historical simulation, not investment advice.</b> This ranks sectors using simple, fixed rules applied to past prices only. It is not a forecast and past patterns often fail. Use it to study history, not to make trades.</div>
+    <div class="card">
+      <div class="row">
+        <div>
+          <h2>Which sectors looked strong at the end of <span id="olYearLbl"></span>?</h2>
+          <p class="lead" style="margin:0">The ranking uses only prices up to 31 December of the chosen year, then shows what actually happened the next year.</p>
+          <p class="small muted" id="olNote" style="margin:4px 0 0"></p>
+        </div>
+        <div class="spacer"></div>
+        <div class="ctrl">
+          <label for="olYear">Year chosen <i class="tip" data-term="olyear">i</i></label>
+          <div class="row" style="gap:6px">
+            <button class="iconbtn" id="olPrev" aria-label="Previous year">◀</button>
+            <input type="range" id="olYear" style="width:180px">
+            <button class="iconbtn" id="olNext" aria-label="Next year">▶</button>
+          </div>
+        </div>
+      </div>
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;font-weight:600">Adjust signal weights <i class="tip" data-term="weights">i</i></summary>
+        <div class="weights" id="weights"></div>
+        <div class="row"><button class="iconbtn" id="wReset">Reset weights to equal</button><span class="small muted" id="wWarn"></span></div>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Ranking for <span id="olNextLbl"></span></h2>
+      <p class="lead">Top third = relatively favourable, bottom third = relatively unfavourable. Click a sector to see why.</p>
+      <div style="overflow:auto"><table class="ol-list" id="olTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>How often has this worked? <i class="tip" data-term="backtest">i</i></h2>
+      <p class="lead">Each past year is ranked with only the data known then, and compared with the next year's actual returns. Current weights are used.</p>
+      <div class="kpis" id="btKpis"></div>
+      <div class="chart-box sm"><canvas id="btChart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- DATA & METHOD -->
+  <section id="tab-data" class="hidden">
+    <div class="card">
+      <h2>Data sources and coverage</h2>
+      <p class="lead" id="srcLine"></p>
+      <div style="overflow:auto"><table class="t" id="covTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>Import your own data (CSV)</h2>
+      <p class="lead">Add a new index or replace one. Imported series are tagged "imported" everywhere and are kept only in this browser tab.</p>
+      <p class="small">Format: a header row <code>Date,Index,Close</code>, then one row per trading day or month-end. Date as <code>YYYY-MM-DD</code>. Close is the index level (price index). Example:</p>
+<pre>Date,Index,Close
+2023-12-29,NIFTY EXAMPLE,1000.00
+2024-01-31,NIFTY EXAMPLE,1032.50</pre>
+      <div class="row">
+        <input type="file" id="csvFile" accept=".csv,text/csv">
+        <a class="iconbtn" href="data/sample_import.csv" download id="sampleLink">Download sample file (made-up values)</a>
+        <button class="iconbtn" id="resetData">Remove imported data</button>
+        <button class="iconbtn" id="exportBtn">Export yearly returns (CSV)</button>
+      </div>
+      <p class="small" id="importMsg"></p>
+    </div>
+    <div class="card method">
+      <h2>Methodology</h2>
+      <h3>Returns</h3>
+      <ul>
+        <li><b>Year-end close</b>: the index close on the last trading day of the calendar year.</li>
+        <li><b>Annual return</b> = this year's year-end close ÷ last year's year-end close − 1. Price index only, so dividends are not included.</li>
+        <li><b>vs Nifty 50</b> = sector annual return − Nifty 50 annual return (percentage points).</li>
+        <li><b>Rank</b>: 1 = best sector that year, among sectors shown that have data.</li>
+        <li><b>CAGR</b> (average yearly growth) = (end close ÷ start close)<sup>1/years</sup> − 1. Shown only when the sector has data for the whole range.</li>
+        <li><b>Volatility</b> = standard deviation of monthly returns × √12. <b>Max drawdown</b> = largest fall from a month-end high to a later month-end low. <b>Hit rate</b> = share of years the sector beat the Nifty 50.</li>
+        <li>The current year is shown as year-to-date up to the last available close and marked YTD.</li>
+      </ul>
+      <h3>Outlook simulation</h3>
+      <p>For a chosen year Y, each sector gets five signals calculated only from month-end prices up to December of year Y:</p>
+      <ul>
+        <li><b>1-year momentum</b>: return during year Y. Higher is better (sectors that did well often keep doing well for a while).</li>
+        <li><b>3-year strength vs Nifty 50</b>: 3-year CAGR minus the Nifty 50's 3-year CAGR. Higher is better.</li>
+        <li><b>Trend</b>: how far the December close is above or below its 10-month average. Above is better.</li>
+        <li><b>5-year reversal</b>: 5-year CAGR minus the Nifty 50's, with the sign flipped. Sectors that beat the market by a lot over 5 years score lower (long-run winners often cool off).</li>
+        <li><b>Stability</b>: volatility of monthly returns over the last 3 years, sign flipped. Calmer sectors score higher.</li>
+      </ul>
+      <p><b>Future outlook tab:</b> the same signals at the latest close rank sectors for next year. With <b>evidence-weighted</b> scoring, each signal's weight equals its average past rank match with next-year returns (negative = 0), using only years whose results were known at the time, so the backtest of this mode has no hindsight either.</p>
+      <p>Each signal is turned into a z-score (how many standard deviations above or below the average sector). The score is the weighted average of a sector's available z-scores, equal weights by default. Sectors with less than 3 years of history are not ranked. Sectors are split into thirds: favourable, neutral, unfavourable.</p>
+      <p><b>No look-ahead:</b> the code cuts every price series at December of year Y before calculating anything. Results for year Y+1 are only shown next to the ranking, never used in it.</p>
+      <p><b>Checking it:</b> for every past year, the ranking is compared with the next year's real returns using the rank match (Spearman correlation), the top-third hit rate and the top-3 minus bottom-3 spread. Changing weights while looking at these results is hindsight, so equal weights are the honest default.</p>
+      <h3>Known limits</h3>
+      <ul>
+        <li>NSE publishes back-calculated values for many indices from before their launch. These years are real index methodology applied to past prices, but nobody could invest in the index then.</li>
+        <li>Indices overlap (for example Bank, Private Bank and Financial Services share stocks), so their returns move together.</li>
+        <li>Price returns understate total returns, more so for high-dividend sectors such as PSU Bank, FMCG, Oil &amp; Gas and Power.</li>
+      </ul>
+      <h3>Refreshing the data</h3>
+      <p>Run <code>python3 scripts/fetch_data.py</code> from the project folder. It downloads daily closes from niftyindices.com and rebuilds <code>data/data.js</code>. See README.md.</p>
+    </div>
+  </section>
+</main>
+
+<footer>Data: NSE Indices Ltd (niftyindices.com), price index daily closes. Built for personal research. Not investment advice.</footer>
+
+<div id="scrim"></div>
+<aside id="drawer" aria-label="Sector details"></aside>
+<div id="tooltip" role="tooltip"></div>
+
+<script src="assets/chart.umd.min.js"></script>
+<script src="data/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
